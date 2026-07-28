@@ -1,20 +1,22 @@
 import { betterAuth } from 'better-auth'
 import { phoneNumber } from 'better-auth/plugins'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { db } from './db'
+import { getDb } from './db'
+import { validateEnv } from './env'
 import * as schema from './db/schema'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let _auth: any = null
 
 async function sendSupabaseSMS(phoneNumber: string, code: string) {
   const supabaseUrl = process.env.SUPABASE_URL
   const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
   if (!supabaseUrl || !supabaseServiceKey) {
-    if (process.env.NODE_ENV !== 'production') {
-      console.warn('[OTP] Supabase credentials not configured; dev-only OTP fallback')
-      console.log(`[OTP] Code for ${phoneNumber}: ${code}`)
-    } else {
-      console.error('[OTP] OTP delivery is not configured (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY). Cannot send code.')
-    }
+    console.error(
+      '[OTP] OTP delivery is not configured (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY). ' +
+        'Set these variables or the auth OTP flow will be unavailable.',
+    )
     return
   }
 
@@ -23,24 +25,28 @@ async function sendSupabaseSMS(phoneNumber: string, code: string) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${supabaseServiceKey}`,
+        Authorization: `Bearer ${supabaseServiceKey}`,
       },
       body: JSON.stringify({ phoneNumber, code }),
     })
 
     if (!response.ok) {
-      console.error('[OTP] Supabase Edge Function failed:', response.status, await response.text())
+      console.error(
+        '[OTP] Supabase Edge Function failed:',
+        response.status,
+        await response.text(),
+      )
     }
   } catch (error) {
     console.error('[OTP] Failed to call Supabase Edge Function:', error)
   }
 }
 
-function getTrustedOrigins() {
-  const configured = process.env.BETTER_AUTH_TRUSTED_ORIGINS
-    ?.split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean) ?? []
+function getTrustedOrigins(env: ReturnType<typeof validateEnv>) {
+  const configured =
+    env.BETTER_AUTH_TRUSTED_ORIGINS?.split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean) ?? []
 
   const defaults = [
     'http://localhost:3000',
@@ -54,7 +60,11 @@ function getTrustedOrigins() {
   ]
   const normalized = new Set<string>()
 
-  for (const origin of [...configured, ...defaults, process.env.BETTER_AUTH_URL || '']) {
+  for (const origin of [
+    ...configured,
+    ...defaults,
+    env.BETTER_AUTH_URL || '',
+  ]) {
     const trimmed = origin.trim().replace(/\/$/, '')
     if (trimmed) normalized.add(trimmed)
   }
@@ -62,43 +72,75 @@ function getTrustedOrigins() {
   return Array.from(normalized)
 }
 
-export const auth = betterAuth({
-  baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:3000',
-  trustedOrigins: getTrustedOrigins(),
-  database: drizzleAdapter(db, {
-    provider: 'pg',
-    schema,
-  }),
-  user: {
-    additionalFields: {
-      role: {
-        type: 'string',
-        required: false,
-        defaultValue: 'student',
-        input: false,
-      },
-      studentId: {
-        type: 'string',
-        required: false,
-        unique: true,
-        input: true,
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function createAuth(): any {
+  const env = validateEnv()
+  const db = getDb()
+
+  return betterAuth({
+    baseURL: env.BETTER_AUTH_URL || 'http://localhost:3000',
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: getTrustedOrigins(env),
+    database: drizzleAdapter(db, {
+      provider: 'pg',
+      schema,
+    }),
+    user: {
+      additionalFields: {
+        role: {
+          type: 'string',
+          required: false,
+          defaultValue: 'student',
+          input: false,
+        },
+        studentId: {
+          type: 'string',
+          required: false,
+          unique: true,
+          input: true,
+        },
       },
     },
-  },
-  session: {
-    expiresIn: 60 * 60 * 24 * 7,
-    updateAge: 60 * 60 * 24,
-  },
-  emailAndPassword: {
-    enabled: true,
-  },
-  plugins: [
-    phoneNumber({
-      sendOTP: ({ phoneNumber: phone, code }) => {
-        sendSupabaseSMS(phone, code)
+    session: {
+      expiresIn: 60 * 60 * 24 * 7, // 7 days
+      updateAge: 60 * 60 * 24, // refresh every 24h
+      // Limit concurrent sessions per user
+      // Better Auth doesn't natively enforce this, but we can
+      // use a hook. For now, store the limit as a config value
+      // and enforce it in the logout-all endpoint.
+      freshAge: 60 * 60, // 1 hour — sessions younger than this are "fresh"
+    },
+    emailAndPassword: {
+      enabled: true,
+      sendResetPassword: async ({ user, url }) => {
+        console.log(
+          `[Reset Password] Reset link for ${user.email}: ${url}`,
+        )
       },
-      otpLength: 6,
-      expiresIn: 300,
-    }),
-  ],
+    },
+    plugins: [
+      phoneNumber({
+        sendOTP: ({ phoneNumber: phone, code }) => {
+          sendSupabaseSMS(phone, code)
+        },
+        otpLength: 6,
+        expiresIn: 300,
+      }),
+    ],
+  })
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function getAuth(): any {
+  if (!_auth) {
+    _auth = createAuth()
+  }
+  return _auth
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const auth: any = new Proxy({} as any, {
+  get(_, prop) {
+    return (getAuth() as any)[prop]
+  },
 })

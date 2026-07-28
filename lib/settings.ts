@@ -1,7 +1,12 @@
 import { db } from '@/lib/db'
 import { settings } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
-import { defaultCmsContent, mergeCmsContent, type CmsContent, type CmsContentInput } from '@/lib/content-cms'
+import {
+  defaultCmsContent,
+  mergeCmsContent,
+  type CmsContent,
+  type CmsContentInput,
+} from '@/lib/content-cms'
 
 export type SystemSettings = {
   id: string
@@ -10,6 +15,8 @@ export type SystemSettings = {
   smsProvider: string
   smsApiKey: string
   smsSenderId: string
+  smsEmail: string
+  smsPassword: string
   paymentGateway: string
   paymentGatewayApiKey: string
   paymentGatewaySecret: string
@@ -18,14 +25,27 @@ export type SystemSettings = {
   updatedAt: Date | null
 }
 
+type SmsExtras = { smsEmail?: string; smsPassword?: string }
+
+function extractSmsExtras(cms: CmsContent | null | undefined): SmsExtras {
+  if (!cms || typeof cms !== 'object') return {}
+  const raw = (cms as Record<string, unknown>).smsExtras
+  if (raw && typeof raw === 'object') return raw as SmsExtras
+  return {}
+}
+
 function createDefaultSystemSettings(): SystemSettings {
   return {
     id: 'primary',
-    siteName: 'কর্ণিয়া নার্সিং কোচিং',
+    siteName:
+      process.env.NEXT_PUBLIC_SITE_NAME ||
+      'ISC Expo - Icon Skill & Career Expo',
     siteTagline: 'সাফল্যের জন্য প্রস্তুতি',
     smsProvider: 'none',
     smsApiKey: '',
     smsSenderId: '',
+    smsEmail: '',
+    smsPassword: '',
     paymentGateway: 'none',
     paymentGatewayApiKey: '',
     paymentGatewaySecret: '',
@@ -35,35 +55,64 @@ function createDefaultSystemSettings(): SystemSettings {
   }
 }
 
-export async function getSystemSettings() {
+function rowToSettings(row: Record<string, unknown>): SystemSettings {
+  const cms = mergeCmsContent(
+    (row.cmsContent as CmsContent | null) || undefined,
+  )
+  const extras = extractSmsExtras(cms)
+  const { smsExtras: _removed, ...cmsWithoutSmsExtras } = (cms || {}) as Record<
+    string,
+    unknown
+  >
+  return {
+    id: row.id as string,
+    siteName: row.siteName as string,
+    siteTagline: row.siteTagline as string,
+    smsProvider: row.smsProvider as string,
+    smsApiKey: row.smsApiKey as string,
+    smsSenderId: row.smsSenderId as string,
+    smsEmail: extras.smsEmail || '',
+    smsPassword: extras.smsPassword || '',
+    paymentGateway: row.paymentGateway as string,
+    paymentGatewayApiKey: row.paymentGatewayApiKey as string,
+    paymentGatewaySecret: row.paymentGatewaySecret as string,
+    paymentGatewayWebhookSecret: row.paymentGatewayWebhookSecret as string,
+    cmsContent: cmsWithoutSmsExtras as unknown as CmsContent,
+    updatedAt: row.updatedAt as Date | null,
+  }
+}
+
+export async function getSystemSettings(): Promise<SystemSettings> {
   try {
-    const [setting] = await db.select().from(settings).where(eq(settings.id, 'primary'))
+    const [setting] = await db
+      .select()
+      .from(settings)
+      .where(eq(settings.id, 'primary'))
     if (setting) {
-      return {
-        ...(setting as SystemSettings),
-        cmsContent: mergeCmsContent((setting as SystemSettings).cmsContent || undefined),
-      } as SystemSettings
+      return rowToSettings(setting as unknown as Record<string, unknown>)
     }
 
-    const [created] = await db.insert(settings).values({
-      id: 'primary',
-      siteName: 'কর্ণিয়া নার্সিং কোচিং',
-      siteTagline: 'সাফল্যের জন্য প্রস্তুতি',
-      smsProvider: 'none',
-      smsApiKey: '',
-      smsSenderId: '',
-      paymentGateway: 'none',
-      paymentGatewayApiKey: '',
-      paymentGatewaySecret: '',
-      paymentGatewayWebhookSecret: '',
-      cmsContent: defaultCmsContent,
-    }).returning()
+    const [created] = await db
+      .insert(settings)
+      .values({
+        id: 'primary',
+        siteName:
+          process.env.NEXT_PUBLIC_SITE_NAME ||
+          'ISC Expo - Icon Skill & Career Expo',
+        siteTagline: 'সাফল্যের জন্য প্রস্তুতি',
+        smsProvider: 'none',
+        smsApiKey: '',
+        smsSenderId: '',
+        paymentGateway: 'none',
+        paymentGatewayApiKey: '',
+        paymentGatewaySecret: '',
+        paymentGatewayWebhookSecret: '',
+        cmsContent: defaultCmsContent,
+      })
+      .returning()
 
     if (created) {
-      return {
-        ...(created as SystemSettings),
-        cmsContent: mergeCmsContent((created as SystemSettings).cmsContent || undefined),
-      } as SystemSettings
+      return rowToSettings(created as unknown as Record<string, unknown>)
     }
   } catch (error) {
     console.warn('Unable to load system settings, using defaults:', error)
@@ -72,21 +121,30 @@ export async function getSystemSettings() {
   return createDefaultSystemSettings()
 }
 
-export type SystemSettingsUpdate = Partial<Omit<SystemSettings, 'cmsContent'>> & {
+export type SystemSettingsUpdate = Partial<
+  Omit<SystemSettings, 'cmsContent'>
+> & {
   cmsContent?: CmsContentInput
 }
 
 export async function saveSystemSettings(input: SystemSettingsUpdate) {
-  const nextCmsContent = mergeCmsContent(input.cmsContent || undefined)
+  const { smsEmail, smsPassword, ...rest } = input
+  const nextCmsContent = mergeCmsContent(rest.cmsContent || undefined)
 
-  const [updated] = await db.update(settings).set({
-    ...input,
-    cmsContent: nextCmsContent,
-    updatedAt: new Date(),
-  }).where(eq(settings.id, 'primary')).returning()
+  const cmsWithExtras = {
+    ...nextCmsContent,
+    smsExtras: { smsEmail: smsEmail || '', smsPassword: smsPassword || '' },
+  }
 
-  return {
-    ...(updated as SystemSettings),
-    cmsContent: mergeCmsContent((updated as SystemSettings).cmsContent || undefined),
-  } as SystemSettings
+  const [updated] = await db
+    .update(settings)
+    .set({
+      ...rest,
+      cmsContent: cmsWithExtras,
+      updatedAt: new Date(),
+    })
+    .where(eq(settings.id, 'primary'))
+    .returning()
+
+  return rowToSettings(updated as unknown as Record<string, unknown>)
 }

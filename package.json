@@ -1,28 +1,42 @@
 {
-  "name": "my-project",
+  "name": "iscexpo",
   "version": "0.1.0",
+  "type": "module",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "db:seed": "node --experimental-strip-types scripts/seed-demo-admin.ts",
+    "db:clean": "node --experimental-strip-types scripts/clean-db.ts",
+    "db:reset": "node --experimental-strip-types scripts/clean-db.ts && node --experimental-strip-types scripts/seed-demo-admin.ts",
+    "db:migrate": "drizzle-kit push",
+    "db:analyze": "node --experimental-strip-types scripts/analyze-db.ts",
     "test": "vitest",
-    "test:coverage": "vitest --coverage"
+    "test:coverage": "vitest --coverage",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
     "@better-auth/drizzle-adapter": "^1.6.23",
+    "@upstash/redis": "^1.38.0",
     "@vercel/analytics": "1.6.1",
+    "@vercel/blob": "^2.6.1",
     "bcrypt": "^6.0.0",
     "better-auth": "^1.6.23",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.2",
+    "jose": "^6.2.3",
     "lucide-react": "^1.16.0",
     "next": "16.2.6",
+    "next-intl": "^4.13.2",
     "postgres": "^3.4.9",
     "react": "^19",
     "react-dom": "^19",
@@ -34,6 +48,9 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.12.1",
+    "@faker-js/faker": "^10.5.0",
+    "@playwright/test": "^1.61.1",
     "@tailwindcss/postcss": "^4.2.0",
     "@types/bcrypt": "^6.0.0",
     "@types/node": "^24",
@@ -43,13 +60,12 @@
     "drizzle-kit": "^0.31.10",
     "jsdom": "^22.1.0",
     "postcss": "^8.5",
+    "prettier": "^3.9.5",
     "tailwindcss": "^4.2.0",
-    "typescript": "5.7.3",
+    "typescript": "^5.9.0",
     "vitest": "^1.0.0"
   },
-  "pnpm": {
-    "overrides": {
-      "hono": "4.12.25"
-    }
+  "overrides": {
+    "hono": "4.12.25"
   }
 }

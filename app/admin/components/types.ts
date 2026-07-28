@@ -43,6 +43,7 @@ export interface Result {
 export interface Course {
   id: string
   slug: string
+  courseCode: string | null
   title: string
   description: string
   shortDescription: string | null
@@ -51,6 +52,7 @@ export interface Course {
   discountFee: number | null
   image: string | null
   features: string[] | null
+  category: 'icon' | 'isc'
   isActive: boolean
   maxStudents: number | null
   currentStudents: number
@@ -63,7 +65,10 @@ export interface Enrollment {
   courseId: string
   status: string
   enrolledAt: string
+  startDate: string | null
+  endDate: string | null
   totalFee: number
+  discount: number
   paidAmount: number
   dueAmount: number
   notes: string | null
@@ -109,7 +114,7 @@ export interface Student {
   image: string | null
   phoneNumber: string | null
   phoneNumberVerified: boolean
-  role: 'admin' | 'student'
+  role: 'super-admin' | 'admin' | 'teacher' | 'student'
   studentId: string | null
   address: string | null
   village: string | null
@@ -120,9 +125,34 @@ export interface Student {
   guardianName: string | null
   guardianPhone: string | null
   institution: string | null
-  ssc: { result: string; institution: string; year: string } | null
-  hsc: { result: string; institution: string; year: string } | null
-  honors: { result: string; institution: string; year: string } | null
+  ssc: {
+    result: string
+    institution: string
+    year: string
+    roll: string
+    registrationNo: string
+    board: string
+    photoUrl: string
+  } | null
+  hsc: {
+    result: string
+    institution: string
+    year: string
+    roll: string
+    registrationNo: string
+    board: string
+    photoUrl: string
+  } | null
+  honors: {
+    result: string
+    institution: string
+    year: string
+    roll: string
+    registrationNo: string
+    board: string
+    photoUrl: string
+  } | null
+  admissionId: string | null
   createdAt: string
   updatedAt: string
 }
@@ -133,7 +163,7 @@ export interface ExamSubmission {
   examId: string
   score: number
   total: number
-  answers: Record<number, number>
+  answers: Record<string, number>
   timeTaken: number | null
   createdAt: string
   userName?: string | null
@@ -193,6 +223,21 @@ export interface ContactInquiry {
   createdAt: string
 }
 
+export interface MediaFile {
+  id: string
+  filename: string
+  originalFilename: string
+  url: string
+  contentType: string
+  size: number
+  altText: string | null
+  description: string | null
+  category: 'general' | 'gallery'
+  uploadedBy: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export interface NotificationRecord {
   id: string
   userId: string
@@ -203,4 +248,121 @@ export interface NotificationRecord {
   readAt: string | null
   link: string | null
   createdAt: string
+}
+
+export interface CourseCategory {
+  id: string
+  name: string
+  slug: string
+  description: string | null
+  sortOrder: number
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Subject {
+  id: string
+  name: string
+  sortOrder: number
+  isActive: boolean
+  createdAt: string
+}
+
+export type AdmissionStatus =
+  'pending' | 'received' | 'processing' | 'approved' | 'rejected'
+
+export interface EducationDetail {
+  result: string
+  institution: string
+  year: string
+  roll: string
+  registrationNo: string
+  board: string
+}
+
+export interface Admission {
+  id: string
+  reference: string
+  name: string
+  phone: string
+  courseId: string
+  courseTitle: string
+  message: string | null
+  ssc: EducationDetail | null
+  hsc: EducationDetail | null
+  honors: EducationDetail | null
+  status: AdmissionStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export type ModelTestApplicantStatus =
+  'pending' | 'contacted' | 'registered' | 'rejected'
+
+export interface ModelTestApplicant {
+  id: string
+  reference: string
+  name: string
+  phone: string
+  examId: string | null
+  examTitle: string | null
+  preferredSubject: string | null
+  message: string | null
+  status: ModelTestApplicantStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface EnrollmentTrend {
+  period: string
+  count: number
+}
+
+export interface RevenueReport {
+  period: string
+  verified: number
+  pending: number
+  total: number
+}
+
+export interface AttendanceStats {
+  studentId: string
+  studentName: string
+  present: number
+  late: number
+  absent: number
+  total: number
+  percentage: number
+}
+
+export interface CourseAnalytics {
+  courseId: string
+  courseTitle: string
+  totalEnrollments: number
+  activeStudents: number
+  completedStudents: number
+  totalRevenue: number
+  averageAttendance: number
+}
+
+export interface FeeCollectionReport {
+  studentId: string
+  studentName: string
+  studentPhone: string
+  courseTitle: string
+  totalFee: number
+  paidAmount: number
+  dueAmount: number
+  status: string
+  lastPaymentDate: string | null
+}
+
+export interface StudentPerformance {
+  studentId: string
+  studentName: string
+  examsAttempted: number
+  averageScore: number
+  highestScore: number
+  lowestScore: number
 }

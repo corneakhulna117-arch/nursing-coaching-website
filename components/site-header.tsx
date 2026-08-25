@@ -1,111 +1,157 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
+import { useTranslations } from 'next-intl'
+import { Menu, X } from 'lucide-react'
 import Image from 'next/image'
-import { Menu, X, Phone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { NAV_LINKS, SITE } from '@/lib/site-data'
-import { cn } from '@/lib/utils'
+import { DarkModeToggle } from '@/components/dark-mode-toggle'
+import { LanguageSwitcher } from '@/components/language-switcher'
+import { NAV_LINKS } from '@/lib/cms/site-data'
+import { useSiteData } from '@/hooks/use-site-data'
+import { cn } from '@/lib/core/utils'
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false)
+  const site = useSiteData()
+  const tRaw = useTranslations('common')
+  const t = tRaw as unknown as (key: string) => string
+  const panelRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    const originalStyle = document.body.style.overflow
+    document.body.style.overflow = open ? 'hidden' : ''
+    return () => {
+      document.body.style.overflow = originalStyle
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus()
+        return
+      }
+      if (e.key === 'Tab' && panelRef.current) {
+        const focusable = panelRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        )
+        if (focusable.length === 0) return
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [open])
 
   return (
-    <header className="sticky top-0 z-50 w-full">
-      {/* Top bar */}
-      <div className="hidden bg-brand text-brand-foreground md:block">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-1.5 text-xs">
-          <p>স্বাগতম কর্নিয়া নার্সিং কোচিং, খুলনা — বিশ্বস্ত নার্সিং প্রস্তুতি</p>
-          <div className="flex items-center gap-4">
-            <a href={SITE.phoneHref} className="flex items-center gap-1.5 hover:underline">
-              <Phone className="size-3.5" />
-              {SITE.phone}
-            </a>
-            <span className="rounded-full bg-gold px-2.5 py-0.5 font-semibold text-gold-foreground">
-              ভর্তি চলমান
-            </span>
-          </div>
+    <header className="sticky top-0 z-50 w-full border-b border-white/20 dark:border-white/10 bg-background/70 dark:bg-background/40 backdrop-blur-2xl">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 md:py-4">
+        <Link href="/" className="flex items-center gap-2.5 flex-shrink-0">
+          <Image
+            src={site.logo || '/logo.png'}
+            alt={site.nameBn}
+            width={200}
+            height={80}
+            className="h-auto w-28 md:w-32 object-contain"
+          />
+        </Link>
+
+        <nav
+          className="hidden items-center gap-1 lg:flex"
+          aria-label="Main navigation"
+        >
+          {NAV_LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-all duration-200 hover:text-foreground hover:bg-white/10 dark:hover:bg-white/5"
+            >
+              {t(link.labelKey)}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-2">
+          <LanguageSwitcher className="hidden sm:flex" />
+          <DarkModeToggle />
+          <Link
+            href="/auth/sign-in"
+            className="hidden rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground transition-all duration-200 hover:text-foreground hover:bg-white/10 dark:hover:bg-white/5 sm:inline-flex"
+          >
+            {t('login')}
+          </Link>
+          <Button
+            ref={triggerRef}
+            variant="ghost"
+            size="icon"
+            className="lg:hidden"
+            onClick={() => setOpen((v) => !v)}
+            aria-label={t('openMenu')}
+          >
+            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+          </Button>
         </div>
       </div>
 
-      {/* Main nav */}
-      <div className="border-b border-border bg-card/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
-          <Link href="/" className="flex items-center gap-2.5">
-            <Image src="/logo.png" alt="কর্নিয়া নার্সিং কোচিং" width={40} height={25} className="object-contain" />
-            <span className="flex flex-col leading-tight">
-              <span className="font-heading text-base font-bold text-foreground sm:text-lg">
-                {SITE.nameBn}
-              </span>
-              <span className="text-xs text-muted-foreground">{SITE.city} · Est. 2016</span>
-            </span>
-          </Link>
-
-          <nav className="hidden items-center gap-1 lg:flex">
-            {NAV_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-foreground/80 transition-colors hover:bg-secondary hover:text-brand"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-2">
-            <Button
-              render={<Link href="/auth/sign-in" />}
-              variant="outline"
-              size="lg"
-              className="hidden sm:inline-flex"
-            >
-              লগইন
-            </Button>
-            <Button render={<Link href="/admission" />} size="lg" className="hidden sm:inline-flex">
-              ভর্তি হোন
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-lg"
-              className="lg:hidden"
-              onClick={() => setOpen((v) => !v)}
-              aria-label="মেনু খুলুন"
-            >
-              {open ? <X className="size-5" /> : <Menu className="size-5" />}
-            </Button>
-          </div>
-        </div>
-
-        {/* Mobile menu */}
+      {open && (
         <div
-          className={cn(
-            'overflow-hidden border-t border-border transition-all lg:hidden',
-            open ? 'max-h-[32rem]' : 'max-h-0',
-          )}
-        >
-          <nav className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-3">
-            {NAV_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setOpen(false)}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium text-foreground/80 hover:bg-secondary hover:text-brand"
-              >
-                {link.label}
-              </Link>
-            ))}
-            <div className="mt-2 flex gap-2">
-              <Button render={<Link href="/auth/sign-in" />} variant="outline" className="flex-1" size="lg">
-                লগইন
-              </Button>
-              <Button render={<Link href="/admission" />} className="flex-1" size="lg">
-                ভর্তি হোন
-              </Button>
-            </div>
-          </nav>
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden transition-opacity duration-200"
+          onClick={() => setOpen(false)}
+        />
+      )}
+      <div
+        className={cn(
+          'fixed inset-y-0 right-0 z-[50] h-full w-full max-w-sm transform border-l border-border bg-background transition-transform duration-200 ease-in-out lg:hidden',
+          open ? 'translate-x-0' : 'translate-x-full',
+        )}
+      >
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+          <span className="text-sm font-medium text-foreground">
+            {t('menu')}
+          </span>
+          <button
+            onClick={() => setOpen(false)}
+            className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
+            aria-label={t('closeMenu')}
+          >
+            <X className="size-5" />
+          </button>
         </div>
+        <nav className="flex flex-col gap-0.5 p-2">
+          {NAV_LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={() => setOpen(false)}
+              className="rounded-md px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors duration-200 hover:text-foreground"
+            >
+              {t(link.labelKey)}
+            </Link>
+          ))}
+          <div className="mt-4 border-t border-border pt-4">
+            <LanguageSwitcher className="justify-center" />
+            <Link
+              href="/auth/sign-in"
+              onClick={() => setOpen(false)}
+              className="mt-3 block w-full rounded-md bg-primary px-3 py-2.5 text-center text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              {t('login')}
+            </Link>
+          </div>
+        </nav>
       </div>
     </header>
   )
